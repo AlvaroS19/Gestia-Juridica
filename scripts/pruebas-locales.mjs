@@ -936,6 +936,118 @@ try {
     return { status: respuesta.status, cuerpo: await respuesta.json(), llamadas }
   }
 
+  const validacion = await servidor.ssrLoadModule('/src/utils/perfil.ts')
+  const perfilNube = await servidor.ssrLoadModule('/src/services/nube/perfil.ts')
+  const { useSessionStore } = await servidor.ssrLoadModule('/src/stores/session.ts')
+
+  const DESPACHO_PRUEBA = {
+    nombre: 'Despacho Ficticio',
+    nif: '',
+    direccion: '',
+    ciudad: '',
+    telefono: '',
+    email: '',
+    web: '',
+  }
+
+  await prueba('perfil: valida nombre visible y datos del despacho', () => {
+    assert.deepEqual(validacion.validarNombreVisible('  Ana   Prueba '), { valor: 'Ana Prueba', error: '' })
+    for (const malo of ['', ' ', 'A', 'x'.repeat(81)]) {
+      assert.ok(validacion.validarNombreVisible(malo).error, malo)
+    }
+    assert.deepEqual(validacion.validarDespacho(DESPACHO_PRUEBA).errores, {})
+    const completo = validacion.validarDespacho({
+      ...DESPACHO_PRUEBA,
+      nif: ' b-00000000 ',
+      telefono: '+34 910 000 000',
+      email: 'contacto@example.com',
+      web: 'www.example.com',
+    })
+    assert.deepEqual(completo.errores, {})
+    assert.equal(completo.valores.nif, 'B-00000000')
+    const malo = validacion.validarDespacho({
+      nombre: ' ',
+      nif: '12',
+      direccion: 'x'.repeat(201),
+      ciudad: 'x'.repeat(121),
+      telefono: '------',
+      email: 'sin-arroba',
+      web: 'javascript:alert(1)',
+    })
+    assert.deepEqual(Object.keys(malo.errores).sort(), Object.keys(DESPACHO_PRUEBA).sort())
+  })
+
+  await prueba('perfil: consultas filtradas por propietario y nombre sin tocar el correo', async () => {
+    const registro = []
+    const cliente = {
+      from(tabla) {
+        const cadena = {
+          select: () => cadena,
+          eq: (...args) => (registro.push([tabla, 'eq', ...args]), cadena),
+          upsert: (fila, opciones) => (registro.push([tabla, 'upsert', fila, opciones]), cadena),
+          maybeSingle: async () => ({ data: null, error: null }),
+          single: async () => ({ data: DESPACHO_PRUEBA, error: null }),
+        }
+        return cadena
+      },
+      auth: {
+        updateUser: async (cambios) => (registro.push(['auth', cambios]), { data: { user: {} }, error: null }),
+      },
+    }
+    assert.equal(await perfilNube.cargarDespacho(cliente, 'u1'), null)
+    await perfilNube.guardarDespacho(cliente, 'u1', DESPACHO_PRUEBA)
+    await perfilNube.guardarNombreVisible(cliente, 'Ana Prueba')
+    assert.deepEqual(registro, [
+      ['despachos', 'eq', 'owner_id', 'u1'],
+      ['despachos', 'upsert', { owner_id: 'u1', ...DESPACHO_PRUEBA }, { onConflict: 'owner_id' }],
+      ['auth', { data: { full_name: 'Ana Prueba' } }],
+    ])
+    assert.match(perfilNube.mensajeErrorPerfil({ code: 'PGRST205' }, 'cargar'), /migración/)
+    assert.match(perfilNube.mensajeErrorPerfil(new TypeError('Failed to fetch'), 'guardar'), /conectar/)
+    assert.doesNotMatch(perfilNube.mensajeErrorPerfil({ message: 'DETALLE-INTERNO' }, 'guardar'), /DETALLE/)
+  })
+
+  await prueba('perfil: en modo local persiste tras recargar y se puede restablecer', async () => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    let session = useSessionStore()
+    const correo = session.usuario.email
+    assert.equal((await session.guardarNombreVisible('Ana Prueba')).ok, true)
+    assert.equal((await session.guardarDespacho(DESPACHO_PRUEBA)).ok, true)
+    setActivePinia(createPinia())
+    session = useSessionStore()
+    assert.equal(session.usuario.nombre, 'Ana Prueba')
+    assert.equal(session.usuario.iniciales, 'AP')
+    assert.equal(session.usuario.email, correo)
+    assert.equal(session.equipo[0].nombre, 'Ana Prueba')
+    assert.equal(session.despacho.nombre, 'Despacho Ficticio')
+    session.restablecerPerfilLocal()
+    assert.equal(session.usuario.nombre, 'Elena Vargas')
+    assert.equal(session.despacho.nombre, 'Vargas & Asociados')
+    localStorage.setItem('gestia-juridica:perfil:v1', 'no es json')
+    setActivePinia(createPinia())
+    assert.equal(useSessionStore().usuario.nombre, 'Elena Vargas')
+    localStorage.clear()
+  })
+
+  await prueba('SSR: configuración muestra campos editables', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    for (const [archivo, textos] of [
+      ['FormularioDespacho', ['despacho-nombre', 'despacho-web', 'Guardar datos del despacho']],
+      ['FormularioPerfil', ['perfil-nombre', 'Guardar nombre', 'No cambia tu correo']],
+    ]) {
+      const componente = (
+        await servidor.ssrLoadModule(`/src/components/configuracion/${archivo}.vue`)
+      ).default
+      const app = createSSRApp(componente)
+      app.use(pinia)
+      const html = await renderToString(app, {})
+      for (const texto of textos) assert.match(html, new RegExp(texto))
+      assert.doesNotMatch(html, /<input[^>]*\sdisabled/)
+    }
+  })
+
   await prueba('IA: rechaza usuario no autenticado', async () => {
     const { manejador, llamadas } = crearManejadorIA()
     for (const token of ['', 'token-no-valido']) {

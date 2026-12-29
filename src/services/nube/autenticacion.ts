@@ -15,7 +15,7 @@ function nombreDesdeEmail(email: string): string {
   return palabras.join(' ') || 'Usuario'
 }
 
-function inicialesDe(nombre: string): string {
+export function inicialesDe(nombre: string): string {
   const palabras = nombre.split(/\s+/).filter(Boolean)
   if (palabras.length === 0) return 'U'
   return palabras

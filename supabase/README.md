@@ -7,12 +7,15 @@ Esta carpeta contiene la configuración local y las migraciones SQL de Supabase.
 1. `20261228090000_esquema_inicial.sql`: tablas `clientes`, `expedientes`, `documentos` y `eventos`, restricciones, índices, FKs por `owner_id` y triggers (referencia `EXP-AAAA-NNNN` y `updated_at`).
 2. `20261228090100_rls.sql`: habilita RLS, revoca privilegios a `anon` y crea políticas por usuario autenticado.
 3. `20261228090200_storage.sql`: crea el bucket privado `documentos` (15 MB; PDF, DOCX, XLSX y JPG) y políticas por carpeta de usuario.
+4. `20261229090000_despacho.sql`: tabla `despachos` (una fila por usuario) con RLS. `authenticated` puede leer, crear y actualizar la suya, no borrarla. Es aditiva: no modifica datos existentes.
+
+El nombre visible del usuario se guarda en los metadatos de Supabase Auth y no necesita migración.
 
 ## Estado del proyecto demo
 
-En el proyecto Supabase demo enlazado las tres migraciones están aplicadas (`supabase migration list` las muestra como coincidentes), el usuario de prueba está confirmado y los datos ficticios están cargados: 15 clientes, 13 expedientes, 13 documentos con archivo en el bucket privado `documentos` y 11 actuaciones.
+En el proyecto demo están aplicadas las cuatro migraciones (`supabase migration list` las muestra como coincidentes).
 
-La Edge Function `analizar-expediente` de `supabase/functions/` usa Groq en sustitución de Gemini, **solo en local: no está desplegada** y el secreto `GROQ_API_KEY` no está configurado. Una función desplegada anteriormente seguiría usando Gemini.
+La Edge Function `analizar-expediente` está **desplegada y activa**, y coincide con el código del repositorio (comprobado el 29/12/2026). Usa Groq con el modelo `openai/gpt-oss-20b` y el secreto `GROQ_API_KEY` está configurado. El código actual ya no usa Gemini. Publicar cambios del frontend no requiere volver a desplegar la función.
 
 ## Asistente IA (Edge Function)
 
@@ -21,7 +24,7 @@ La función `analizar-expediente` necesita estos secretos/entorno en Supabase:
 - `GROQ_API_KEY` (obligatorio): clave de Groq, solo como secreto de la función. El modelo (`openai/gpt-oss-20b`) está fijado en el código.
 - `SUPABASE_URL` y `SUPABASE_ANON_KEY` (o `SUPABASE_PUBLISHABLE_KEY`): los proporciona el entorno de Edge Functions.
 
-Despliegue manual cuando se quiera activar (pendiente):
+Solo si cambia el código de la función, o para configurarla en otro proyecto:
 
 ```bash
 read -rsp "Clave de Groq: " CLAVE; echo
@@ -49,7 +52,7 @@ supabase link --project-ref <project-ref>
 supabase db push
 ```
 
-También puedes pegar el contenido de las tres migraciones en orden en el SQL Editor del panel de Supabase. No uses el `service_role` en el frontend.
+También puedes pegar el contenido de las cuatro migraciones en orden en el SQL Editor del panel de Supabase. No uses el `service_role` en el frontend.
 
 ## Configuración manual recomendada en el panel
 
@@ -57,12 +60,12 @@ También puedes pegar el contenido de las tres migraciones en orden en el SQL Ed
 - **Authentication → Users**: crear el primer usuario con email y contraseña. Opcionalmente, en *User Metadata* añadir `full_name` y `rol` para personalizar el nombre y el cargo mostrados (si faltan, se usan el email y «Usuario»).
 - **Authentication → URL Configuration**: añadir la URL de la app (`http://localhost:5173` en desarrollo y el dominio real en producción). El registro público está desactivado en el proyecto demo.
 - **Storage**: comprobar que el bucket `documentos` ha quedado privado. No marcar «Public bucket».
-- Si aplicas las migraciones manualmente, ejecuta primero el esquema, después RLS y finalmente Storage.
+- Si aplicas las migraciones manualmente, respeta el orden por fecha del nombre de archivo.
 
 ## Verificación rápida
 
-- `select tablename from pg_tables where schemaname = 'public' and tablename in ('clientes','expedientes','documentos','eventos');`
-- `select relname, relrowsecurity from pg_class where relname in ('clientes','expedientes','documentos','eventos');`
+- `select tablename from pg_tables where schemaname = 'public' and tablename in ('clientes','expedientes','documentos','eventos','despachos');`
+- `select relname, relrowsecurity from pg_class where relname in ('clientes','expedientes','documentos','eventos','despachos');`
 - `select id, public, file_size_limit, allowed_mime_types from storage.buckets where id = 'documentos';`
 
 ## Notas de seguridad

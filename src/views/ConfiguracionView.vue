@@ -6,6 +6,8 @@ import PageHeader from '../components/ui/PageHeader.vue'
 import InfoNotice from '../components/ui/InfoNotice.vue'
 import AppBadge from '../components/ui/AppBadge.vue'
 import BaseModal from '../components/ui/BaseModal.vue'
+import FormularioDespacho from '../components/configuracion/FormularioDespacho.vue'
+import FormularioPerfil from '../components/configuracion/FormularioPerfil.vue'
 import { useSessionStore } from '../stores/session'
 import { useDatosStore } from '../stores/datos'
 import { useUiStore } from '../stores/ui'
@@ -17,7 +19,7 @@ import { getSupabaseClient } from '../services/supabase'
 const session = useSessionStore()
 const datos = useDatosStore()
 const ui = useUiStore()
-const { despacho, equipo, usuario } = storeToRefs(session)
+const { equipo, usuario } = storeToRefs(session)
 
 const confirmarRestablecer = ref(false)
 const restableciendo = ref(false)
@@ -26,16 +28,6 @@ const confirmarMigracion = ref(false)
 const migrando = ref(false)
 const resultadoMigracion = ref<ResultadoMigracion | null>(null)
 const errorMigracion = ref('')
-
-const camposDespacho = computed(() => [
-  { id: 'despacho-nombre', label: 'Nombre del despacho', valor: despacho.value.nombre },
-  { id: 'despacho-nif', label: 'NIF', valor: despacho.value.nif },
-  { id: 'despacho-direccion', label: 'Dirección', valor: despacho.value.direccion, ancho: true },
-  { id: 'despacho-ciudad', label: 'Ciudad y código postal', valor: despacho.value.ciudad },
-  { id: 'despacho-telefono', label: 'Teléfono', valor: despacho.value.telefono },
-  { id: 'despacho-email', label: 'Email de contacto', valor: despacho.value.email },
-  { id: 'despacho-web', label: 'Sitio web', valor: despacho.value.web },
-])
 
 const conteos = computed(() => [
   { label: 'Clientes', valor: datos.clientes.length },
@@ -59,6 +51,7 @@ async function restablecer(): Promise<void> {
   if (restableciendo.value || datos.esNube) return
   restableciendo.value = true
   await datos.restablecerDatos()
+  session.restablecerPerfilLocal()
   restableciendo.value = false
   confirmarRestablecer.value = false
   ui.mostrarToast('Datos de ejemplo restablecidos.')
@@ -146,29 +139,13 @@ async function migrar(): Promise<void> {
               </span>
               <div>
                 <h2 id="config-despacho" class="card__title">Datos del despacho</h2>
-                <p class="card__subtitle">Información fiscal y de contacto de ejemplo</p>
+                <p class="card__subtitle">Información fiscal y de contacto</p>
               </div>
             </div>
-            <AppBadge tono="neutral">Solo lectura</AppBadge>
+            <AppBadge tono="info">Editable</AppBadge>
           </header>
           <div class="card__body">
-            <div class="form-grid">
-              <div
-                v-for="campo in camposDespacho"
-                :key="campo.id"
-                class="field"
-                :class="{ 'field--full': campo.ancho }"
-              >
-                <label class="field__label" :for="campo.id">{{ campo.label }}</label>
-                <input
-                  :id="campo.id"
-                  class="input"
-                  type="text"
-                  :value="campo.valor"
-                  disabled
-                />
-              </div>
-            </div>
+            <FormularioDespacho />
           </div>
         </section>
 
@@ -292,7 +269,9 @@ async function migrar(): Promise<void> {
                 <p class="account-row__email">{{ usuario?.email }}</p>
               </div>
             </div>
+            <FormularioPerfil />
             <p class="config-note">
+              El correo y el cargo no se pueden cambiar desde aquí.
               <template v-if="session.esNube">
                 Sesión autenticada con Supabase Auth. Cada usuario solo puede leer y modificar sus
                 propios datos gracias a las políticas RLS.
@@ -340,7 +319,8 @@ async function migrar(): Promise<void> {
     >
       <h2 class="modal__title">Restablecer datos de ejemplo</h2>
       <p class="modal__desc">
-        Se eliminarán los cambios que hayas hecho en este navegador y los archivos que hayas
+        Se eliminarán los cambios que hayas hecho en este navegador (incluidos tu nombre y los
+        datos del despacho) y los archivos que hayas
         subido. Se recuperarán los datos ficticios iniciales. Esta acción no se puede deshacer.
       </p>
       <div class="form-actions">

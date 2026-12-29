@@ -8,7 +8,13 @@ import {
   getSupabaseClient,
   isSupabaseConfigured,
 } from '../services/supabase'
-import { mapearUsuarioAuth, mensajeErrorAutenticacion } from '../services/nube/autenticacion'
+import {
+  inicialesDe,
+  mapearUsuarioAuth,
+  mensajeErrorAutenticacion,
+} from '../services/nube/autenticacion'
+import * as perfil from '../services/nube/perfil'
+import { validarDespacho, validarNombreVisible } from '../utils/perfil'
 
 const USUARIO_DEMO: Usuario = {
   nombre: 'Elena Vargas',
@@ -29,13 +35,44 @@ const DESPACHO_DEMO: Despacho = {
 
 const DESPACHO_NUBE: Despacho = {
   nombre: 'Mi despacho',
-  nif: 'No configurado',
-  direccion: 'No configurada',
-  ciudad: 'No configurada',
-  telefono: 'No configurado',
-  email: 'No configurado',
-  web: 'No configurada',
+  nif: '',
+  direccion: '',
+  ciudad: '',
+  telefono: '',
+  email: '',
+  web: '',
 }
+
+const CLAVE_PERFIL_LOCAL = 'gestia-juridica:perfil:v1'
+
+interface PerfilLocal {
+  nombre?: string
+  despacho?: Despacho
+}
+
+/** Lo guardado en el navegador solo se acepta si sigue siendo válido. */
+function leerPerfilLocal(): PerfilLocal {
+  try {
+    const guardado = JSON.parse(localStorage.getItem(CLAVE_PERFIL_LOCAL) ?? '{}') as PerfilLocal
+    const resultado: PerfilLocal = {}
+    if (typeof guardado.nombre === 'string' && !validarNombreVisible(guardado.nombre).error) {
+      resultado.nombre = guardado.nombre
+    }
+    if (guardado.despacho) {
+      const { valores, errores } = validarDespacho(guardado.despacho)
+      if (Object.keys(errores).length === 0) resultado.despacho = valores
+    }
+    return resultado
+  } catch {
+    return {}
+  }
+}
+
+const conNombre = (usuario: Usuario, nombre: string): Usuario => ({
+  ...usuario,
+  nombre,
+  iniciales: inicialesDe(nombre),
+})
 
 const EQUIPO_DEMO: Usuario[] = [
   USUARIO_DEMO,
@@ -62,9 +99,14 @@ export const useSessionStore = defineStore('session', () => {
   const esNube = isSupabaseConfigured
   const datos = useDatosStore()
 
-  const usuario = ref<Usuario | null>(esNube ? null : USUARIO_DEMO)
-  const despacho = ref<Despacho>(esNube ? DESPACHO_NUBE : DESPACHO_DEMO)
-  const equipo = ref<Usuario[]>(esNube ? [] : EQUIPO_DEMO)
+  const local = esNube ? {} : leerPerfilLocal()
+  const usuarioDemo = local.nombre ? conNombre(USUARIO_DEMO, local.nombre) : USUARIO_DEMO
+
+  const usuario = ref<Usuario | null>(esNube ? null : usuarioDemo)
+  const despacho = ref<Despacho>(esNube ? DESPACHO_NUBE : (local.despacho ?? DESPACHO_DEMO))
+  const equipo = ref<Usuario[]>(esNube ? [] : [usuarioDemo, ...EQUIPO_DEMO.slice(1)])
+  const cargandoDespacho = ref(false)
+  const errorDespacho = ref<string | null>(null)
   const inicializado = ref(false)
   const cargandoSesion = ref(false)
   const errorConfiguracion = ref<string | null>(errorConfiguracionSupabase)
@@ -75,7 +117,81 @@ export const useSessionStore = defineStore('session', () => {
   let promesaInicializacion: Promise<void> | null = null
   let escuchandoAuth = false
 
+  async function cargarDespacho(): Promise<void> {
+    const id = usuarioId.value
+    if (!esNube || !id) return
+    cargandoDespacho.value = true
+    errorDespacho.value = null
+    try {
+      const guardado = await perfil.cargarDespacho(getSupabaseClient(), id)
+      // La sesión pudo cambiar mientras se esperaba la respuesta.
+      if (usuarioId.value !== id) return
+      despacho.value = guardado ?? { ...DESPACHO_NUBE }
+    } catch (error) {
+      if (usuarioId.value !== id) return
+      errorDespacho.value = perfil.mensajeErrorPerfil(error, 'cargar')
+    } finally {
+      if (usuarioId.value === id) cargandoDespacho.value = false
+    }
+  }
+
+  async function guardarDespacho(valores: Despacho): Promise<ResultadoInicioSesion> {
+    try {
+      if (!esNube) {
+        guardarPerfilLocal({ despacho: valores })
+        despacho.value = { ...valores }
+        return { ok: true }
+      }
+      const id = usuarioId.value
+      if (!id) return { ok: false, error: 'Tu sesión ha caducado. Vuelve a iniciar sesión.' }
+      const guardado = await perfil.guardarDespacho(getSupabaseClient(), id, valores)
+      if (usuarioId.value === id) despacho.value = guardado
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: perfil.mensajeErrorPerfil(error, 'guardar') }
+    }
+  }
+
+  async function guardarNombreVisible(nombre: string): Promise<ResultadoInicioSesion> {
+    try {
+      let actualizado: Usuario
+      if (esNube) {
+        const id = usuarioId.value
+        const user = await perfil.guardarNombreVisible(getSupabaseClient(), nombre)
+        if (usuarioId.value !== id) return { ok: true }
+        actualizado = mapearUsuarioAuth(user)
+        equipo.value = [actualizado]
+      } else {
+        guardarPerfilLocal({ nombre })
+        actualizado = conNombre(usuario.value ?? USUARIO_DEMO, nombre)
+        equipo.value = [actualizado, ...equipo.value.slice(1)]
+      }
+      usuario.value = actualizado
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: perfil.mensajeErrorPerfil(error, 'guardar') }
+    }
+  }
+
+  function guardarPerfilLocal(cambios: PerfilLocal): void {
+    localStorage.setItem(CLAVE_PERFIL_LOCAL, JSON.stringify({ ...leerPerfilLocal(), ...cambios }))
+  }
+
+  function restablecerPerfilLocal(): void {
+    if (esNube) return
+    localStorage.removeItem(CLAVE_PERFIL_LOCAL)
+    usuario.value = USUARIO_DEMO
+    despacho.value = DESPACHO_DEMO
+    equipo.value = EQUIPO_DEMO
+  }
+
   async function aplicarSesion(user: User | null): Promise<void> {
+    // Nunca se conserva el despacho de la cuenta anterior.
+    if (esNube) {
+      despacho.value = { ...DESPACHO_NUBE }
+      errorDespacho.value = null
+      cargandoDespacho.value = false
+    }
     if (!user) {
       usuario.value = null
       usuarioId.value = null
@@ -87,7 +203,7 @@ export const useSessionStore = defineStore('session', () => {
     usuario.value = mapeado
     usuarioId.value = user.id
     equipo.value = [mapeado]
-    await datos.inicializarNube(user.id)
+    await Promise.all([datos.inicializarNube(user.id), cargarDespacho()])
   }
 
   async function hacerInicializacion(): Promise<void> {
@@ -177,6 +293,12 @@ export const useSessionStore = defineStore('session', () => {
     autenticado,
     usuarioId,
     errorConfiguracion,
+    cargandoDespacho,
+    errorDespacho,
+    cargarDespacho,
+    guardarDespacho,
+    guardarNombreVisible,
+    restablecerPerfilLocal,
     inicializar,
     iniciarSesion,
     cerrarSesion,

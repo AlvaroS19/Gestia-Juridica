@@ -38,13 +38,7 @@ export function useArchivoDocumento() {
       if (ventana) {
         ventana.location.href = url
       } else {
-        const enlace = document.createElement('a')
-        enlace.href = url
-        enlace.target = '_blank'
-        enlace.rel = 'noopener'
-        document.body.appendChild(enlace)
-        enlace.click()
-        enlace.remove()
+        window.location.assign(url)
       }
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
     } catch (error) {

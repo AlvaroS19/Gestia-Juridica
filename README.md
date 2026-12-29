@@ -1,252 +1,166 @@
-# Gestia Jurídica — CRM jurídico para despachos de abogados
+# Gestia Jurídica — CRM jurídico para despachos
 
-Gestia Jurídica es una aplicación web para organizar el trabajo diario de un despacho: clientes, expedientes, documentos y agenda en un único panel. Funciona en **modo local** sin servidor y puede conectarse a un proyecto propio de **Supabase** para trabajar con autenticación real, RLS y almacenamiento privado de archivos. En modo Supabase incluye un asistente que analiza los datos estructurados de cada expediente mediante una Edge Function y Groq (`openai/gpt-oss-20b`), sin exponer la clave del modelo en el navegador.
+Aplicación web para organizar el trabajo diario de un despacho: clientes, expedientes, documentos y agenda. Funciona en **modo local**, sin servidor, o conectada a un proyecto de **Supabase** con autenticación, aislamiento de datos por usuario y almacenamiento privado. En modo Supabase puede analizar un expediente con IA.
 
-## Demo
+## Probar la demo
 
-- **Aplicación publicada:** se indica en el mensaje de entrega. Para publicarla desde cero, consulta [Despliegue](#despliegue).
-- **Cuenta de prueba:** `alvarodelsalpers@gmail.com`. La contraseña se facilita en el mensaje de entrega y no se guarda en este repositorio.
-- **Proyecto Supabase:** enlazado y con las tres migraciones aplicadas. El bucket `documentos` es privado.
-- **Datos cargados:** 15 clientes, 13 expedientes, 13 documentos con archivo y 11 actuaciones, todos pertenecientes a la cuenta de prueba.
-- **Archivos demo:** PDF, XLSX, DOCX y JPG ficticios, identificados como documentos sin validez legal.
-- **Asistente IA:** la implementación local usa Groq en lugar de Gemini. **Esa versión todavía no está desplegada**; una función desplegada anteriormente seguiría usando Gemini.
-
-## Estado actual
-
-La aplicación está completa de extremo a extremo en local y preparada para Supabase:
-
-- **Inicio**: panel diario con próximas actuaciones, expedientes en curso, accesos directos y resumen del despacho.
-- **Clientes**: listado con búsqueda y filtros, alta, edición y ficha de detalle con expedientes y documentos.
-- **Expedientes**: listado, alta, edición, ficha con documentos y actuaciones, y eliminación en cascada avisando de los elementos vinculados.
-- **Documentos**: subida, apertura, descarga, edición de metadatos, sustitución de archivo, eliminación y generación de archivos ficticios para los documentos de ejemplo en modo local.
-- **Agenda**: vistas, plazos, reuniones y diligencias; alta, edición y eliminación.
-- **Búsqueda global**: clientes, expedientes y documentos desde la barra superior.
-- **Configuración**: datos del despacho, equipo, estado del almacenamiento, restablecimiento local e importación de datos locales a Supabase.
-- **Autenticación**: acceso de demostración en modo local y login email/contraseña con Supabase Auth en modo nube, con rutas protegidas.
-- **Asistente IA en expedientes**: en la ficha de cada expediente (modo Supabase) se puede analizar bajo demanda la información estructurada del expediente, el cliente y sus actuaciones para obtener un resumen, partes, fechas importantes, actuaciones con fecha pasada y futura, comprobaciones sugeridas e información que podría ser útil.
-
-## Modos de funcionamiento
-
-### Modo local (por defecto)
-
-Si no existen `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`, o si la configuración no es válida, la app arranca en modo local:
-
-- No crea cliente Supabase ni realiza peticiones externas.
-- Los registros se guardan en `localStorage` bajo `gestia-juridica:datos:v1`.
-- Los archivos se guardan en IndexedDB (`gestia-juridica-archivos`).
-- El acceso es de demostración: no hay autenticación real ni datos protegidos.
-- Se incluyen datos ficticios iniciales.
-
-### Modo Supabase
-
-Con ambas variables configuradas correctamente, la app usa Supabase para todo:
-
-- **Auth**: login email/contraseña; no hay registro público en la interfaz. Los usuarios se crean manualmente en el panel de Supabase.
-- **Base de datos**: tablas `clientes`, `expedientes`, `documentos` y `eventos` (actuaciones), aisladas por `owner_id` mediante RLS.
-- **Storage**: bucket privado `documentos`; cada archivo se guarda bajo `<uid>/<documento_id>/<archivo>`. Límite de 15 MB y formatos PDF, DOCX, XLSX y JPG.
-- **Sesión**: las rutas quedan protegidas por el router guard; al cerrar sesión se limpia la caché en memoria y nunca se borran los datos locales del navegador.
-- **Migración**: desde Configuración se pueden importar los datos locales a la cuenta de forma explícita, repetible e idempotente.
-- **Asistente IA**: la Edge Function `analizar-expediente` valida la sesión del usuario, recupera los datos con RLS y llama a Groq del lado servidor. Sin `GROQ_API_KEY` configurada, la acción devuelve un aviso de IA no disponible y no inventa resultados.
-
-Si las variables están incompletas, la clave tiene formato secreto o la URL no es válida, la app permanece en modo local y muestra el error de configuración en Login y Configuración sin conectarse a ningún servidor.
-
-## Tecnología
-
-- Vue 3 + TypeScript 6 estricto + Vite 8
-- Pinia 4 y Vue Router 5
-- CSS propio con variables de diseño
-- [Lucide](https://lucide.dev/) para iconografía
-- [Inter Variable](https://fontsource.org/fonts/inter-variable) autoalojada
-- `@supabase/supabase-js` 2 para Auth, PostgREST, Storage y Edge Functions
-- `localStorage` + IndexedDB para el modo local
-- Supabase CLI (para migraciones y despliegue de Edge Functions; no hace falta para ejecutar la app)
-- Supabase Edge Functions (Deno) y API de Groq para el asistente IA opcional
-
-## Puesta en marcha
-
-Requiere Node.js y npm.
+### En local, sin cuenta ni configuración
 
 ```bash
 npm install
 npm run dev
 ```
 
-Sin variables de entorno arranca directamente en modo local. Scripts disponibles:
+Abre la dirección que muestra la terminal (por defecto `http://localhost:5173`) y pulsa el botón de acceso: el formulario ya viene relleno. Todos los datos son ficticios y se guardan solo en tu navegador.
+
+Recorrido sugerido:
+
+1. **Inicio:** próximas actuaciones y expedientes en curso.
+2. **Clientes → ficha:** expedientes y documentos vinculados.
+3. **Expedientes → ficha:** documentos y actuaciones; crea una actuación.
+4. **Documentos:** pulsa «Completar archivos demo» y abre o descarga uno.
+5. **Configuración:** cambia el nombre del despacho y tu nombre; recarga la página.
+
+El análisis con IA no está disponible en modo local.
+
+### En la versión publicada
+
+Aplicación: <https://gestia-juridica.vercel.app/>
+
+Las credenciales de la cuenta de prueba se facilitan aparte; no se guardan en este repositorio. No introduzcas datos personales reales en la demo.
+
+## Funcionalidades
+
+- **Inicio:** próximas actuaciones, expedientes en curso, accesos directos y resumen.
+- **Clientes:** listado con búsqueda y filtros, alta, edición, ficha y eliminación (no si tiene expedientes).
+- **Expedientes:** alta, edición, ficha y eliminación, avisando de los documentos y actuaciones que se borran con él.
+- **Documentos:** subida, apertura, descarga, edición, sustitución de archivo y eliminación. PDF, DOCX, XLSX y JPG, máximo 15 MB.
+- **Agenda:** vistas, plazos, reuniones y diligencias.
+- **Búsqueda global:** clientes, expedientes y documentos.
+- **Configuración:**
+  - Datos del despacho editables: nombre (obligatorio), NIF, teléfono, dirección, ciudad, correo de contacto y web.
+  - Nombre visible del usuario, independiente del correo. Si no se ha definido, se deduce del correo.
+  - Estado del almacenamiento, importación de datos locales a Supabase y, en modo local, restablecimiento.
+- **Análisis de expedientes con IA** (modo Supabase): ver [Análisis con IA](#análisis-con-ia).
+
+El correo, la contraseña y el cargo no se editan desde la aplicación.
+
+## Limitaciones conocidas
+
+- **Una cuenta, un espacio de datos.** No hay despachos con varios usuarios, roles ni equipo compartido. Cada cuenta tiene sus propios datos del despacho.
+- **Las notificaciones de la barra superior son de ejemplo**, también con una cuenta de Supabase. No hay avisos de plazos.
+- **Sin gestión de cuentas:** no hay registro, recuperación ni cambio de contraseña en la interfaz.
+- **Cambiar el nombre visible no actualiza registros anteriores**, como el responsable de un expediente ya creado.
+- **Sin control de ediciones simultáneas:** si se edita lo mismo en dos dispositivos, prevalece el último guardado.
+- **IA:** no lee los archivos adjuntos, puede equivocarse y depende de la cuota de Groq. No hay límite de uso por usuario.
+- Sin historial de cambios, copias de seguridad desde la aplicación, firma electrónica ni portal de cliente.
+
+## Instalación y ejecución
+
+Requiere Node.js 20.19+ o 22.12+ y npm.
 
 ```bash
-npm run dev        # servidor de desarrollo
-npm run type-check # comprobación de tipos con vue-tsc
-npm run build      # comprobación de tipos y build de producción
-npm run preview    # previsualización del build
-npm run test:local # pruebas locales con Vite SSR (sin navegador)
+npm install         # dependencias
+npm run dev         # servidor de desarrollo
+npm run type-check  # comprobación de tipos
+npm run test:local  # pruebas locales
+npm run build       # tipos y build de producción en dist/
+npm run preview     # previsualizar el build
 ```
 
-## Despliegue
+## Variables de entorno
 
-La app es una SPA estática: se compila con `npm run build` y se publica la carpeta `dist/`. El repositorio incluye `vercel.json` y `public/_redirects` para que las rutas de Vue Router funcionen al recargar o entrar directamente en `/clientes`, `/expedientes`, etc.
+Para el modo Supabase, copia `.env.example` a `.env.local` y completa:
 
-En Vercel, Netlify o Cloudflare Pages:
+| Variable | Dónde se usa | Contenido |
+| --- | --- | --- |
+| `VITE_SUPABASE_URL` | Frontend | Project URL |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Frontend | Publishable key |
 
-1. Conecta el repositorio y usa `npm run build` como comando de build y `dist` como directorio de salida.
-2. Configura `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` como variables de entorno del proyecto. No uses claves secretas.
-3. Publica y añade el dominio final en Supabase: *Authentication → URL Configuration*.
-4. Comprueba en la URL publicada el login, la navegación directa a una ficha, la recarga de página y la apertura de un documento.
+Todo lo que empieza por `VITE_` acaba en el navegador: **nunca** pongas ahí claves `sb_secret_...`, `service_role`, contraseñas ni la clave de Groq.
 
-## Configurar Supabase
+La clave de Groq (`GROQ_API_KEY`) se configura solo como secreto de la Edge Function. `SUPABASE_URL` y `SUPABASE_ANON_KEY` las proporciona el entorno de Edge Functions.
 
-1. Copia `.env.example` a `.env.local`:
+Si las variables `VITE_*` faltan o no son válidas, la aplicación arranca en modo local y, si están mal, muestra el motivo.
 
-   ```bash
-   cp .env.example .env.local
-   ```
+## Arquitectura
 
-2. Completa las variables con los datos de **Project Settings → API** de tu proyecto Supabase:
+```text
+Navegador (Vue + Pinia)
+ ├─ modo local ──► localStorage (registros) + IndexedDB (archivos)
+ └─ modo Supabase
+      ├─ Auth ............ sesión y nombre visible
+      ├─ Postgres + RLS .. clientes, expedientes, documentos, eventos, despachos
+      ├─ Storage ......... bucket privado «documentos»
+      └─ Edge Function analizar-expediente ──► Groq
+```
 
-   ```env
-   VITE_SUPABASE_URL=https://tu-proyecto.supabase.co
-   VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
-   ```
+- **Frontend:** Vue 3, TypeScript, Vite, Pinia, Vue Router, CSS propio, iconos Lucide y tipografía Inter alojada en la propia aplicación.
+- **Servicios:** Supabase (Auth, Postgres, Storage, Edge Functions) y la API de Groq. La aplicación se publica como sitio estático.
 
-   Usa únicamente la **Publishable key**. Nunca pongas una clave `sb_secret_...`, `service_role` ni contraseñas en variables `VITE_*` ni las compartas. Las variables `VITE_*` quedan incluidas en el bundle del frontend.
+```text
+src/
+├── components/   # Interfaz (incluye configuracion/, forms/, ia/, layout/, ui/)
+├── views/        # Páginas
+├── stores/       # Datos, sesión y estado de interfaz
+├── services/     # Supabase, almacenamiento local, IA y datos de ejemplo
+├── utils/  types/  composables/  router/  styles/
+scripts/          # Pruebas locales
+supabase/         # Migraciones y Edge Function
+evaluacion-ia/    # Banco de evaluación de la IA con expedientes ficticios
+```
 
-3. Reinicia `npm run dev`. La app pasará al login de Supabase y mostrará error si hay datos incorrectos.
+## Autenticación, datos y almacenamiento
 
-4. Aplica las migraciones SQL en tu proyecto remoto. Consulta [supabase/README.md](supabase/README.md) para el detalle y los comandos (`supabase link`, `supabase db push`). En el proyecto demo enlazado las tres migraciones de `supabase/migrations/` ya están aplicadas y verificadas.
+- **Acceso:** correo y contraseña con Supabase Auth y rutas protegidas. Los usuarios se crean en el panel de Supabase. El modo local es una demostración sin autenticación ni protección.
+- **Nombre visible:** metadato `full_name` del usuario. Es un dato de presentación; no interviene en los permisos.
+- **Aislamiento:** todas las tablas tienen RLS por `auth.uid()`; el rol `anon` no tiene privilegios. Las claves foráneas compuestas impiden relacionar datos de cuentas distintas.
+- **Archivos:** bucket privado; cada archivo se guarda en `<uid>/<documento_id>/<archivo>` y solo su propietario puede acceder.
+- **Cierre de sesión:** se vacían los datos de la cuenta en memoria. Los datos locales del navegador no se borran.
+- **Importación:** desde Configuración se copian los datos locales a la cuenta, con confirmación, sin borrar el origen y sin duplicar al repetirla.
 
-5. En el panel de Supabase:
-   - Desactiva el registro público de nuevos usuarios (*Authentication → Providers → Email / Allow new users to sign up*).
-   - Crea manualmente el primer usuario en **Authentication → Users**.
-   - Opcionalmente añade en su *User Metadata* los campos `full_name` y `rol` para mostrar nombre y cargo (si faltan se usan el email y «Usuario»).
-   - Añade la URL de la app en *Authentication → URL Configuration*.
-   - Comprueba que el bucket `documentos` es privado.
+La configuración de un proyecto nuevo y las migraciones están en [supabase/README.md](supabase/README.md).
 
-6. Para activar el asistente IA, configura el secreto y despliega la Edge Function (no requiere migraciones nuevas). Publica también el frontend, que separa las actuaciones pasadas y futuras:
+## Análisis con IA
 
-   ```bash
-   read -rsp "Clave de Groq: " CLAVE; echo
-   supabase secrets set GROQ_API_KEY="$CLAVE"
-   unset CLAVE
-   supabase functions deploy analizar-expediente
-   ```
+En la ficha de un expediente, «Analizar expediente con IA» muestra resumen, partes, fechas, actuaciones pasadas y futuras, comprobaciones sugeridas e información que podría ser útil.
 
-   `GROQ_API_KEY` es un secreto de la Edge Function: no debe ponerse en variables `VITE_*`, en el frontend ni en el repositorio. Estos pasos están pendientes.
+- El navegador envía solo el identificador del expediente. La función valida la sesión y lee los datos con RLS.
+- **El código calcula** las fechas, las anomalías entre fechas y las comprobaciones. **El modelo** (`openai/gpt-oss-20b`) solo redacta el resumen y propone datos útiles, que no son requisitos.
+- Se envían a Groq datos del expediente, **incluidos el nombre del cliente y las descripciones** (no los campos NIF, correo ni teléfono). Revisa las condiciones de tratamiento de datos de Groq antes de usar datos reales.
+- No modifica ni guarda datos y no lee archivos. Rechaza respuestas con fechas que no constan.
+- Un intento por análisis, 20 s de plazo, 16 KB de datos y 1.024 tokens de salida.
+- El resultado requiere revisión profesional.
 
-## Importar datos locales a Supabase
+Activarlo requiere el secreto `GROQ_API_KEY` y desplegar la función (ver [supabase/README.md](supabase/README.md)). Que el código esté en el repositorio no implica que esa versión esté desplegada.
 
-En modo Supabase, entra en **Configuración → Importar datos locales**. La importación:
+## Publicar
 
-- Se ejecuta solo tras confirmación explícita en un diálogo.
-- Copia clientes, expedientes, documentos, actuaciones y los archivos reales disponibles en IndexedDB.
-- Conserva las referencias `EXP-AAAA-NNNN`, fechas y metadatos originales mediante `legacy_id`.
-- **No borra** `localStorage`, IndexedDB ni los datos locales originales.
-- Es repetible e idempotente: detecta lo ya importado por `legacy_id` y no duplica registros; si un archivo falló, se puede reintentar.
-- Los documentos de ejemplo sin archivo se importan como metadatos con `archivo_disponible = false`; se pueden adjuntar después desde Editar.
-- Muestra un informe con creados, existentes, archivos subidos y incidencias. Los fallos de la importación no interrumpen el resto de registros.
+1. Aplica las migraciones pendientes en Supabase (`supabase db push`), **antes** de publicar el frontend.
+2. Publica el sitio: comando `npm run build`, carpeta `dist`, con las dos variables `VITE_*`. `vercel.json` y `public/_redirects` permiten recargar cualquier ruta.
+3. Añade el dominio en Supabase: *Authentication → URL Configuration*.
+4. Si cambió la Edge Function: `supabase functions deploy analizar-expediente`.
+5. Comprueba en la URL publicada: inicio de sesión, recarga de una ficha, apertura de un documento, guardado de Configuración y análisis con IA.
 
 ## Rutas
 
 | Ruta | Vista |
 | --- | --- |
-| `/login` | Acceso (email/contraseña en nube; demostración en local) |
+| `/login` | Acceso |
 | `/dashboard` | Inicio |
-| `/clientes` | Listado de clientes |
-| `/clientes/:id` | Ficha de cliente |
-| `/expedientes` | Listado de expedientes |
-| `/expedientes/:id` | Ficha de expediente |
-| `/documentos` | Repositorio de documentos |
-| `/agenda` | Agenda de actuaciones |
-| `/configuracion` | Configuración, almacenamiento e importación |
+| `/clientes`, `/clientes/:id` | Clientes y ficha |
+| `/expedientes`, `/expedientes/:id` | Expedientes y ficha |
+| `/documentos` | Documentos |
+| `/agenda` | Agenda |
+| `/configuracion` | Despacho, perfil y almacenamiento |
 
-## Uso de la IA
+## Pruebas
 
-- **En el producto:** en modo Supabase, la ficha de un expediente ofrece la acción **«Analizar expediente con IA»**. El navegador envía solo el identificador del expediente; la Edge Function `analizar-expediente` exige un JWT válido y carga los datos permitidos por RLS.
-- **Qué hace el código y qué hace el modelo:** las fechas importantes, las anomalías de fechas y las comprobaciones de vistas y plazos las calcula el código. El modelo (`openai/gpt-oss-20b` en Groq) solo redacta el resumen y propone datos que podrían ser útiles, que no son requisitos.
-- **Cómo se usa:** pulsa la acción en la ficha del expediente; el resultado muestra carga y errores comprensibles y se puede volver a generar. Los análisis no se guardan en la base de datos.
-- **Seguridad y alcance:** `GROQ_API_KEY` vive solo como secreto de la Edge Function. Se envían a Groq datos estructurados del expediente, incluidos el nombre del cliente y las descripciones (no su NIF, email ni teléfono como campos). No usa `service_role`, no lee archivos adjuntos, no escribe registros y no registra el contenido analizado. Las respuestas con fechas que no constan se rechazan.
-- **Límites:** un intento por análisis, 20 s de plazo, 16 KB de datos y 1.024 tokens de salida. La cuota depende del plan de Groq y no hay límite por usuario. El análisis es una ayuda y requiere revisión profesional.
-- **En el desarrollo:** se ha utilizado **opencode**, un asistente de programación con IA, para implementar y revisar código, proponer la arquitectura, redactar las pruebas locales y preparar la documentación. Las decisiones de producto, los datos y la validación final corresponden al autor del proyecto.
+- `npm run test:local` (34): configuración, mapeo, autenticación, almacenamiento local, migración, datos del despacho y nombre visible, renderizado de formularios y la Edge Function con Supabase y red simulados.
+- `node --test evaluacion-ia/pruebas*.mjs` (38): asistente de IA con expedientes ficticios, sin clave ni red.
 
-## Mejoras con más tiempo
+Ninguna de las dos sustituye la comprobación en la aplicación publicada.
 
-1. **Ampliar el asistente con IA:** análisis de archivos adjuntos, extracción de plazos y partes desde documentos y borradores de escritos, manteniendo la revisión humana obligatoria.
-2. **Equipo y permisos:** cuentas multiusuario por despacho, roles y asignación de expedientes.
-3. **Avisos y plazos:** notificaciones por email o calendario para vencimientos y actuaciones.
-4. **Portal del cliente:** acceso limitado para consultar el estado de sus asuntos y compartir documentación.
-5. **Más formatos y firma:** soporte para más tipos de archivo, vista previa en el navegador y firma electrónica.
-6. **Auditoría y copias:** historial de cambios y exportación/backup de la cuenta.
+## Desarrollo asistido por IA
 
-## Persistencia, seguridad y límites
-
-### Local
-
-- Registros en `localStorage` (`gestia-juridica:datos:v1`); archivos en IndexedDB (`gestia-juridica-archivos`).
-- Formatos admitidos: PDF, DOCX, XLSX y JPG; máximo 15 MB.
-- Los documentos de ejemplo iniciales no tienen archivo binario asociado; se pueden completar con archivos ficticios desde **Documentos → Completar archivos demo**, o adjuntar uno propio desde Editar. Los archivos generados conservan el formato y el nombre originales y llevan la marca de documento ficticio.
-- Un cliente con expedientes no se puede eliminar. Al eliminar un expediente se borran en cascada sus documentos y actuaciones, con aviso previo.
-- Si el navegador bloquea `localStorage` o se queda sin cuota, la app sigue funcionando en memoria y muestra el error en Configuración.
-- Restablecer datos de ejemplo solo está disponible en modo local y borra también IndexedDB.
-
-### Supabase
-
-- Todas las tablas tienen `owner_id` con `default auth.uid()` y RLS por `auth.uid()`. El rol `anon` no tiene privilegios.
-- Las claves foráneas compuestas `(id, owner_id)` impiden relacionar filas de usuarios distintos.
-- La referencia de expediente se genera en servidor con un trigger por propietario; el cliente reintenta si hay colisión.
-- Los archivos solo son accesibles por el propietario de la primera carpeta de la ruta; el bucket es privado.
-- Eliminar un expediente borra en cascada documentos y actuaciones; el repositorio intenta borrar los objetos de Storage asociados.
-- En modo nube no existe el botón de restablecer datos para evitar borrar información de la cuenta.
-- Los datos del despacho y el equipo no se sincronizan en Supabase; el equipo visible en modo nube se limita a la cuenta autenticada.
-
-## Estructura del proyecto
-
-```text
-src/
-├── components/
-│   ├── agenda/       # Tarjeta de actuación
-│   ├── dashboard/    # Acciones rápidas del panel de inicio
-│   ├── documentos/   # Lista reutilizable de documentos con acciones
-│   ├── ia/           # Panel de análisis IA del expediente
-│   ├── forms/        # Formularios modales (cliente, expediente, documento, evento)
-│   ├── layout/       # Sidebar, topbar, búsqueda, notificaciones y perfil
-│   └── ui/           # Botones, modal, badges, avisos, estados vacíos, toast
-├── composables/      # Búsqueda en URL, cierre de popovers, apertura de archivos
-├── router/           # Rutas y guard de autenticación
-├── services/
-│   ├── mock/         # Datos ficticios iniciales
-│   ├── ia/           # Cliente del asistente IA
-│   ├── nube/         # Configuración, auth, mapeo, repositorio y migración Supabase
-│   ├── archivos.ts   # IndexedDB local
-│   ├── datosLocales.ts
-│   └── supabase.ts   # Cliente Supabase perezoso (solo si está configurado)
-├── stores/           # Datos híbridos local/nube, sesión y estado de interfaz
-├── styles/           # Tokens, componentes y layout
-├── types/            # Tipos compartidos
-├── utils/            # Archivos, fechas, formato, etiquetas y texto
-└── views/            # Vistas de página
-public/
-├── favicon.svg
-└── _redirects        # fallback SPA para Netlify/Cloudflare Pages
-scripts/
-└── pruebas-locales.mjs
-supabase/
-├── config.jsonc
-├── functions/
-│   ├── _shared/analisisExpediente.ts
-│   └── analizar-expediente/   # handler.ts e index.ts (Edge Function)
-├── migrations/
-│   ├── 20261228090000_esquema_inicial.sql
-│   ├── 20261228090100_rls.sql
-│   └── 20261228090200_storage.sql
-└── README.md
-```
-
-## Comprobaciones realizadas
-
-```bash
-npm run type-check
-npm run build
-npm run test:local
-```
-
-`test:local` (30 pruebas) valida configuración, cliente Supabase no inicializado sin variables, utilidades de archivos, mapeo, autenticación, CRUD del store local, migración idempotente con repositorio falso, incidencias, SSR de formularios y del panel IA, y la Edge Function con Supabase y red simulados. Las pruebas del asistente con los expedientes ficticios se ejecutan con `node --test evaluacion-ia/pruebas*.mjs`. El build de producción se genera en `dist/`.
-
-En el proyecto Supabase demo enlazado se han comprobado las tres migraciones aplicadas, el usuario confirmado, 15 clientes, 13 expedientes, 13 documentos con archivo en Storage y 11 actuaciones. La versión de la Edge Function con Groq no está desplegada. Queda pendiente repetir la prueba E2E en la URL pública una vez desplegada.
+Se ha utilizado **opencode**, un asistente de programación con IA, para implementar y revisar código, proponer la arquitectura, redactar pruebas y preparar la documentación. Las decisiones de producto, los datos y la validación final corresponden al autor del proyecto.
