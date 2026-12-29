@@ -85,22 +85,6 @@ const resumenTexto = computed(() => {
         <h1 class="dashboard__title">{{ saludo }}, {{ nombrePila }}</h1>
         <p class="dashboard__lead">{{ resumenTexto }}</p>
       </div>
-      <div class="dashboard__hero-actions">
-        <button
-          type="button"
-          class="btn btn--secondary"
-          @click="ui.abrirFormulario('cliente')"
-        >
-          Nuevo cliente
-        </button>
-        <button
-          type="button"
-          class="btn btn--primary"
-          @click="ui.abrirFormulario('expediente')"
-        >
-          Nuevo expediente
-        </button>
-      </div>
     </header>
 
     <div class="dashboard__grid">
@@ -329,12 +313,6 @@ const resumenTexto = computed(() => {
   color: var(--color-text-secondary);
 }
 
-.dashboard__hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .dashboard__grid {
   display: grid;
   grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
@@ -519,19 +497,21 @@ const resumenTexto = computed(() => {
   .dashboard__grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  /* En una columna, las acciones rápidas van antes que las listas. */
+  .dashboard__main,
+  .dashboard__side {
+    display: contents;
+  }
+
+  .quick-actions {
+    order: -1;
+  }
 }
 
 @media (max-width: 640px) {
   .dashboard__hero {
     align-items: flex-start;
-  }
-
-  .dashboard__hero-actions {
-    width: 100%;
-  }
-
-  .dashboard__hero-actions .btn {
-    flex: 1;
   }
 
   .agenda-row {
