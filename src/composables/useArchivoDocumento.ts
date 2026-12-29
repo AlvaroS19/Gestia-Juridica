@@ -25,7 +25,7 @@ export function useArchivoDocumento() {
       aviso.value = mensajeSinArchivo(documento)
       return
     }
-    const ventana = window.open('', '_blank')
+    const ventana = typeof window.open === 'function' ? window.open('', '_blank') : null
     if (ventana) ventana.opener = null
     try {
       const archivo = await datos.descargarContenidoDocumento(documento)
